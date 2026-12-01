@@ -49,7 +49,7 @@ case "${1:-}" in
   build) build ;;
   install) install ;;
   uninstall) uninstall ;;
-  log) tail -n "${2:-40}" "$LOG" 2>/dev/null || echo "no reports yet" ;;
+  log) head -n "${2:-40}" "$LOG" 2>/dev/null || echo "no reports yet" ;;
   check) [ -d "$APP" ] || build; "$APP/Contents/MacOS/Lock Guard" check "${2:-10}" ;;
   *) echo "usage: ./guard build|install|uninstall|log [lines]|check [minutes]"; exit 1 ;;
 esac

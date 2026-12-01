@@ -19,7 +19,7 @@ A shield in the menu bar. Click it:
 ```sh
 ./guard install     # build, copy to ~/Applications, and open
 ./guard uninstall   # quit, remove the app and the login item
-./guard log         # the last reports
+./guard log         # the latest reports (the log is newest first)
 ./guard check       # self-test: idle counter and wrong passwords in the last 10 min
 ```
 
@@ -33,7 +33,7 @@ Needs the Xcode command line tools (`swiftc`). The first notification may ask fo
 ## What it ignores
 
 - Input in the first 5 seconds after the lock (you walking away).
-- Input and wrong passwords in the last 30 seconds before the unlock: that is probably you. They still show in `./guard log`, marked "probably you".
+- Input and wrong passwords in the last 30 seconds before the unlock: that is probably you. They still show in `./guard log`, marked `owner`.
 
 A lock with nothing else to report is written to the log only, with no notification.
 
@@ -44,7 +44,19 @@ A lock with nothing else to report is written to the log only, with no notificat
 - `Resources/notify.applescript`: shows the notification.
 - `Resources/AppIcon.icns`: the app icon, drawn by `Resources/make-icon.swift` (`swift Resources/make-icon.swift /tmp/AppIcon.iconset && iconutil -c icns /tmp/AppIcon.iconset -o Resources/AppIcon.icns`).
 - `guard`: builds `build/Lock Guard.app` with `swiftc` and installs it.
-- Reports go to `~/Library/Logs/lock-guard.log`.
+- Reports go to `~/Library/Logs/lock-guard.log`, newest first. Each day has a heading and a summary line; each event is one row with its time, level and `key=value` fields:
+
+```
+── 2026-11-30 Monday ───────────────────────────────────────────────────────
+   summary  unlocks=12  locked=19h02m  longest=16h27m  bad-pw=0  alerts=5
+
+16:04:09  ALERT  unlock       locked=1h13m  inputs=2  bad-pw=0  verdict=TOUCHED
+                 ├ input      15:16:20           unknown
+                 └ input      16:04:05           owner
+14:51:00  INFO   lock
+```
+
+  Levels: `INFO`, `WARN` (only your own wrong passwords), `ALERT` (someone else touched it). The summary counts only the unlocks of that day.
 
 ## Limits
 

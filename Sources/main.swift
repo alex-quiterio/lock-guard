@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
         lockGuard = LockGuard(isEnabled: { [unowned self] in isEnabled }, onReport: { [unowned self] in report($0) })
         lockGuard.start()
-        Report.write("🛡️  Lock Guard started  ·  guard \(isEnabled ? "on" : "off")")
+        Report.write(.info, "app.start", [("guard", isEnabled ? "on" : "off")])
         refreshIcon()
     }
 
@@ -87,12 +87,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleEnabled() {
         isEnabled.toggle()
-        Report.write(isEnabled ? "🟢 Guard turned on" : "⚪️ Guard turned off")
+        Report.write(.info, "guard", [("state", isEnabled ? "on" : "off")])
         refreshIcon()
     }
 
     @objc private func showLog() {
-        if !FileManager.default.fileExists(atPath: logFile.path) { Report.write("📒 Log created") }
+        if !FileManager.default.fileExists(atPath: logFile.path) { Report.write(.info, "log.created") }
 
         NSWorkspace.shared.open(logFile)
     }

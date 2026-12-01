@@ -39,7 +39,7 @@ final class LockGuard {
         // Keep App Nap from stretching the 1-second poll while nobody is at the Mac.
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Watching the locked screen")
-        Report.write("🔒 Locked")
+        Report.write(.info, "lock")
     }
 
     // Any input since the last poll (about 1 s ago) leaves the idle counter below the poll interval,
@@ -67,7 +67,7 @@ final class LockGuard {
         let unlockedAt = Date()
         let failures = Passwords.failures(from: lockedAt, to: unlockedAt)
         let summary = Summary(lockedAt: lockedAt, unlockedAt: unlockedAt, inputs: inputs, failures: failures)
-        Report.write(summary.logEntry)
+        Report.write(summary.level, "unlock", summary.fields, details: summary.details)
         onReport(summary)
     }
 }
@@ -119,20 +119,19 @@ struct Summary {
         return "While locked \(Clock.span(lockedAt, unlockedAt)): " + parts.joined(separator: "; ")
     }
 
-    // The unlock line, then one aligned row per input burst and wrong password, in time order.
-    var logEntry: String {
-        let verdict = isSuspicious ? "⚠️  SOMEONE TOUCHED IT" : "✅ nobody else touched it"
-        var lines = ["🔓 Unlocked after \(Clock.duration(unlockedAt.timeIntervalSince(lockedAt)))  ·  \(verdict)"]
-        let rows: [(at: Date, line: String)] =
-            bursts.map { ($0.start, row("⌨️", "input", Clock.span($0.start, $0.end), isOwner($0.end) ? "you, unlocking" : "⚠️")) }
-            + failures.map { ($0, row("❌", "wrong password", Clock.time($0), isOwner($0) ? "your typo?" : "⚠️")) }
-        lines += rows.sorted { $0.at < $1.at }.map(\.line)
-        return lines.joined(separator: "\n")
+    // The unlock line with its numbers, then one row per input burst and wrong password, in time order.
+    var level: Level { isSuspicious ? .alert : failures.isEmpty ? .info : .warn }
+
+    var fields: [(String, String)] {
+        [("locked", Clock.compact(unlockedAt.timeIntervalSince(lockedAt))), ("inputs", "\(bursts.count)"),
+         ("bad-pw", "\(failures.count)"), ("verdict", isSuspicious ? "TOUCHED" : "clear")]
     }
 
-    private func row(_ icon: String, _ what: String, _ when: String, _ note: String) -> String {
-        let pad = { (s: String, n: Int) in s.padding(toLength: max(n, s.count), withPad: " ", startingAt: 0) }
-        return Report.indent + "\(icon) " + pad(what, 16) + pad(when, 19) + note
+    var details: [(what: String, when: String, note: String)] {
+        let rows: [(at: Date, row: (what: String, when: String, note: String))] =
+            bursts.map { ($0.start, ("input", Clock.span($0.start, $0.end), isOwner($0.end) ? "owner" : "unknown")) }
+            + failures.map { ($0, ("bad-pw", Clock.time($0), isOwner($0) ? "owner" : "unknown")) }
+        return rows.sorted { $0.at < $1.at }.map(\.row)
     }
 }
 
@@ -191,43 +190,95 @@ enum Clock {
         b.timeIntervalSince(a) < 1 ? time(a) : "\(time(a))–\(time(b))"
     }
 
-    static func duration(_ seconds: TimeInterval) -> String {
+    // "45s", "4m35s", "16h52m": one token, so it fits a key=value field and reads back with seconds(_:).
+    static func compact(_ seconds: TimeInterval) -> String {
         let s = Int(seconds.rounded())
         if s < 60 { return "\(s)s" }
-        if s < 3600 { return "\(s / 60)m \(s % 60)s" }
-        return "\(s / 3600)h \(s % 3600 / 60)m"
+        if s < 3600 { return "\(s / 60)m\(String(format: "%02d", s % 60))s" }
+        return "\(s / 3600)h\(String(format: "%02d", s % 3600 / 60))m"
+    }
+
+    static func seconds(_ compact: String) -> TimeInterval {
+        var total = 0, number = 0
+        for ch in compact {
+            if let d = ch.wholeNumberValue { number = number * 10 + d; continue }
+            total += number * (ch == "h" ? 3600 : ch == "m" ? 60 : 1)
+            number = 0
+        }
+        return TimeInterval(total)
     }
 }
 
-enum Report {
-    static let indent = String(repeating: " ", count: 10)
-    private static let lastDayKey = "lastLogDay"
+enum Level: String {
+    case info = "INFO", warn = "WARN", alert = "ALERT"
+}
 
-    // Each entry starts with its time; a new day gets a header line first.
-    static func write(_ text: String) {
+// The log reads newest first. Each day has a heading and a summary line of that day's numbers,
+// recomputed on every write; under it, one row per event: time, level, event, then key=value fields.
+enum Report {
+    private static let width = 76
+    private static let summaryPrefix = "   summary  "
+
+    static func write(_ level: Level, _ event: String, _ fields: [(String, String)] = [],
+                      details: [(what: String, when: String, note: String)] = []) {
         let now = Date()
+        var lines = [row(Clock.time(now), level.rawValue, event, fields)]
+        lines += details.enumerated().map { i, d in
+            String(repeating: " ", count: 17) + (i == details.count - 1 ? "└ " : "├ ")
+                + pad(d.what, 11) + pad(d.when, 19) + d.note
+        }.map(trimmed)
+
         let day = DateFormatter()
-        day.dateFormat = "EEEE d MMMM yyyy"
-        let today = day.string(from: now)
-        var out = ""
-        if UserDefaults.standard.string(forKey: lastDayKey) != today || !FileManager.default.fileExists(atPath: logFile.path) {
-            let title = "━━━ \(today) "
-            out += "\n" + title + String(repeating: "━", count: max(3, 56 - title.count)) + "\n\n"
-            UserDefaults.standard.set(today, forKey: lastDayKey)
+        day.dateFormat = "yyyy-MM-dd EEEE"
+        let title = "── \(day.string(from: now)) "
+        let heading = title + String(repeating: "─", count: max(3, width - title.count))
+
+        let existing = ((try? String(contentsOf: logFile, encoding: .utf8)) ?? "").components(separatedBy: "\n")
+        var rest = existing[...]
+        if existing.first == heading {
+            let next = existing.dropFirst().firstIndex { $0.hasPrefix("── ") } ?? existing.count
+            lines += existing[1..<next].filter { !$0.isEmpty && !$0.hasPrefix(summaryPrefix) }
+            rest = existing[next...]
         }
 
-        out += "\(Clock.time(now))  \(text)\n"
-        append(out)
+        let tail = rest.joined(separator: "\n").trimmingCharacters(in: .newlines)
+        let out = [heading, daySummary(lines), ""] + lines + (tail.isEmpty ? [] : ["", tail])
+        try? Data((out.joined(separator: "\n") + "\n").utf8).write(to: logFile, options: .atomic)
     }
 
-    private static func append(_ text: String) {
-        if let handle = try? FileHandle(forWritingTo: logFile) {
-            handle.seekToEndOfFile()
-            handle.write(Data(text.utf8))
-            try? handle.close()
-        } else {
-            try? Data(text.utf8).write(to: logFile)
+    private static func row(_ time: String, _ level: String, _ event: String, _ fields: [(String, String)]) -> String {
+        trimmed("\(time)  " + pad(level, 5) + "  " + pad(event, 13) + fields.map { "\($0)=\($1)" }.joined(separator: "  "))
+    }
+
+    // Unlocks, total and longest time locked, wrong passwords and alerts, read back from the day's unlock rows.
+    private static func daySummary(_ lines: [String]) -> String {
+        var unlocks = 0, alerts = 0, badPasswords = 0
+        var total: TimeInterval = 0, longest: TimeInterval = 0
+        for line in lines {
+            let cols = line.split(separator: " ", omittingEmptySubsequences: true)
+            guard cols.count > 2, cols[2] == "unlock" else { continue }
+
+            unlocks += 1
+            if cols[1] == "ALERT" { alerts += 1 }
+            let fields = Dictionary(cols.dropFirst(3).compactMap { col -> (String, String)? in
+                let kv = col.split(separator: "=", maxSplits: 1)
+                return kv.count == 2 ? (String(kv[0]), String(kv[1])) : nil
+            }, uniquingKeysWith: { a, _ in a })
+            let locked = Clock.seconds(fields["locked"] ?? "")
+            total += locked
+            longest = max(longest, locked)
+            badPasswords += Int(fields["bad-pw"] ?? "") ?? 0
         }
+        return summaryPrefix + "unlocks=\(unlocks)  locked=\(Clock.compact(total))  longest=\(Clock.compact(longest))"
+            + "  bad-pw=\(badPasswords)  alerts=\(alerts)"
+    }
+
+    private static func pad(_ s: String, _ n: Int) -> String {
+        s.padding(toLength: max(n, s.count), withPad: " ", startingAt: 0)
+    }
+
+    private static func trimmed(_ s: String) -> String {
+        String(s.reversed().drop { $0 == " " }.reversed())
     }
 
     static func notify(_ text: String) {
