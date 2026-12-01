@@ -125,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 }
 
 // `Lock Guard check [minutes] [--notify]` reads the idle counter and the recent wrong passwords, then exits.
+// `--notify` also sends a sample alert, built from a made-up report the same way a real one is.
 let args = CommandLine.arguments
 if args.count > 1 && args[1] == "check" {
     let minutes = Double(args.count > 2 ? args[2] : "10") ?? 10
@@ -135,7 +136,12 @@ if args.count > 1 && args[1] == "check" {
         // Waits for the permission answer (asked once) and for the banner to be handed to macOS.
         let done = DispatchSemaphore(value: 0)
         Report.askToNotify { _ in
-            Report.notify(title: "Ahoy, matey!", body: "This be how a Lock Guard alert looks.") { done.signal() }
+            // A made-up 30-minute lock with someone typing 10 minutes in, sent exactly as a real alert is.
+            let now = Date()
+            let sample = Summary(lockedAt: now.addingTimeInterval(-1800), unlockedAt: now,
+                                 inputs: [now.addingTimeInterval(-1200), now.addingTimeInterval(-1195)],
+                                 failures: [now.addingTimeInterval(-1190), now.addingTimeInterval(-1185)])
+            Report.notify(title: sample.alertTitle, body: sample.alertBody) { done.signal() }
         }
         _ = done.wait(timeout: .now() + 60)
     }
