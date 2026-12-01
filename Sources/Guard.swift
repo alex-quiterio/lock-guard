@@ -1,6 +1,7 @@
 // While the screen is locked, records keyboard/mouse input and wrong passwords, and reports them on unlock.
 import Foundation
 import IOKit
+import UserNotifications
 
 let graceAfterLock: TimeInterval = 5      // ignore your own input right after locking
 let burstGap: TimeInterval = 10           // input closer than this is one burst
@@ -105,9 +106,12 @@ struct Summary {
 
     // The notification and the menu's last report, in pirate. The log itself stays plain.
     var headline: String {
-        let away = Clock.span(lockedAt, unlockedAt)
-        guard isSuspicious else { return "Calm seas \(away): no scallywags aboard" }
+        isSuspicious ? "\(alertTitle) \(alertBody)" : "Calm seas \(Clock.span(lockedAt, unlockedAt)): no scallywags aboard"
+    }
 
+    var alertTitle: String { "\(Pirate.cry(for: unlockedAt))!" }
+
+    var alertBody: String {
         var parts: [String] = []
         if !otherBursts.isEmpty {
             parts.append("fingers on yer keys at " + otherBursts.map { Clock.span($0.start, $0.end) }.joined(separator: ", "))
@@ -118,7 +122,7 @@ struct Summary {
             parts.append("\(n) wrong password\(n == 1 ? "" : "s") tried (\(otherFailures.map(Clock.time).joined(separator: ", ")))")
         }
 
-        return "\(Pirate.cry(for: unlockedAt))! While ye were away \(away): " + parts.joined(separator: "; ")
+        return "While ye were away \(Clock.span(lockedAt, unlockedAt)): " + parts.joined(separator: "; ")
     }
 
     // The unlock line with its numbers, then one row per input burst and wrong password, in time order.
@@ -285,10 +289,35 @@ enum Report {
         String(s.reversed().drop { $0 == " " }.reversed())
     }
 
-    // The banner comes from osascript; the sound is our own (a ship's bell and an "Arrr!"), played with afplay.
-    static func notify(_ text: String) {
+    static func askToNotify(then done: ((Bool) -> Void)? = nil) {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in done?(granted) }
+    }
+
+    // Posted by the app itself, so the banner carries the Jolly Roger icon and plays arrr.wav (a ship's bell and an
+    // "Arrr!"). If notifications aren't allowed, falls back to osascript (shown as Script Editor) and afplay.
+    static func notify(title: String, body: String, done: (() -> Void)? = nil) {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+                notifyWithScript(title: title, body: body)
+                done?()
+                return
+            }
+
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = UNNotificationSound(named: UNNotificationSoundName("arrr.wav"))
+            center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { error in
+                if error != nil { notifyWithScript(title: title, body: body) }
+                done?()
+            }
+        }
+    }
+
+    private static func notifyWithScript(title: String, body: String) {
         if let script = Bundle.main.url(forResource: "notify", withExtension: "applescript") {
-            run("/usr/bin/osascript", [script.path, "🏴‍☠️ Lock Guard", text])
+            run("/usr/bin/osascript", [script.path, "🏴‍☠️ " + title, body])
         }
 
         if let sound = Bundle.main.url(forResource: "arrr", withExtension: "wav") {

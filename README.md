@@ -29,7 +29,7 @@ A Jolly Roger flag in the menu bar. Click it:
 ./guard check       # self-test: idle counter and wrong passwords in the last 10 min
 ```
 
-Needs the Xcode command line tools (`swiftc`). The first notification may ask for permission (it comes from Script Editor / osascript).
+Needs the Xcode command line tools (`swiftc`). On first launch macOS asks whether Lock Guard may send notifications; allow it to get banners with the Jolly Roger icon. `./guard check` with `--notify` (run the app binary: `~/Applications/Lock\ Guard.app/Contents/MacOS/Lock\ Guard check 1 --notify`) sends a test alert.
 
 ## What it watches
 
@@ -49,7 +49,7 @@ A lock with nothing else to report is written to the log only, with no notificat
 - `Sources/LogWindow.swift` and `Sources/LogModel.swift`: the log window (SwiftUI and Swift Charts). It reads the log file back and reloads on every write. View state uses `ObservableObject` rather than `@State`, whose macro plugin ships only with Xcode, so `swiftc` from the command line tools builds it. `"Lock Guard" --snapshot <dir>` saves PNGs of the window, for checking the layout.
 - `Sources/MenuIcon.swift`: the menu bar flag, drawn in code.
 - `Sources/main.swift`: the menu bar app (AppKit, no Xcode project). "Open at login" writes `~/Library/LaunchAgents/com.alex-quiterio.lock-guard.login.plist`.
-- `Resources/notify.applescript`: shows the notification.
+- Alerts are posted by the app itself (`UserNotifications`). `Resources/notify.applescript` is the fallback when notifications aren't allowed: the banner then shows as Script Editor, and the sound plays through `afplay`.
 - `Resources/arrr.wav`: the alert sound, made by `Resources/make-sound.swift` (`swift Resources/make-sound.swift Resources/arrr.wav`): two synthesized ship's-bell strikes, then macOS's "Ralph" voice.
 - `Resources/AppIcon.icns`: the app icon (a Jolly Roger with a skull over crossed keys), drawn by `Resources/make-icon.swift` (`swift Resources/make-icon.swift /tmp/AppIcon.iconset && iconutil -c icns /tmp/AppIcon.iconset -o Resources/AppIcon.icns`).
 - `guard`: builds `build/Lock Guard.app` with `swiftc` and installs it.

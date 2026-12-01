@@ -1,5 +1,6 @@
 // The menu bar app: a shield icon with an on/off toggle, the last report, the log and "Open at login".
 import AppKit
+import UserNotifications
 
 let enabledKey = "enabled"
 let statusItemName = "lock-guard"
@@ -7,7 +8,7 @@ let loginAgentLabel = "com.alex-quiterio.lock-guard.login"
 let loginAgentPlist = FileManager.default.homeDirectoryForCurrentUser
     .appendingPathComponent("Library/LaunchAgents/\(loginAgentLabel).plist")
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
     private var statusItem: NSStatusItem!
     private var lockGuard: LockGuard!
     private var lastReport: Summary?
@@ -19,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+        Report.askToNotify()
         placeNextToBattery()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.autosaveName = statusItemName
@@ -34,6 +37,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
             LogWindow.snapshot(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
         }
+    }
+
+    // Show the banner even when the log window is in front.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound, .list])
     }
 
     // A new icon lands furthest left, which a full menu bar hides behind the notch. Start next to the battery
@@ -53,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         hasAlert = true
         refreshIcon()
-        Report.notify(summary.headline)
+        Report.notify(title: summary.alertTitle, body: summary.alertBody)
     }
 
     private func refreshIcon() {
@@ -122,7 +131,14 @@ if args.count > 1 && args[1] == "check" {
     print("idle for \(String(format: "%.1f", HID.idleSeconds() ?? -1))s")
     let failures = Passwords.failures(from: Date().addingTimeInterval(-minutes * 60), to: Date())
     print("wrong passwords in the last \(Int(minutes)) min: \(failures.count)", failures.map(Clock.time))
-    if args.contains("--notify") { Report.notify("Ahoy! This be how a report looks, matey.") }
+    if args.contains("--notify") {
+        // Waits for the permission answer (asked once) and for the banner to be handed to macOS.
+        let done = DispatchSemaphore(value: 0)
+        Report.askToNotify { _ in
+            Report.notify(title: "Ahoy, matey!", body: "This be how a Lock Guard alert looks.") { done.signal() }
+        }
+        _ = done.wait(timeout: .now() + 60)
+    }
 
     exit(0)
 }
