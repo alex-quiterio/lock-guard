@@ -103,20 +103,22 @@ struct Summary {
 
     var isSuspicious: Bool { !otherBursts.isEmpty || !otherFailures.isEmpty }
 
+    // The notification and the menu's last report, in pirate. The log itself stays plain.
     var headline: String {
-        guard isSuspicious else { return "Locked \(Clock.span(lockedAt, unlockedAt)): nobody touched it" }
+        let away = Clock.span(lockedAt, unlockedAt)
+        guard isSuspicious else { return "Calm seas \(away): no scallywags aboard" }
 
         var parts: [String] = []
         if !otherBursts.isEmpty {
-            parts.append("input at " + otherBursts.map { Clock.span($0.start, $0.end) }.joined(separator: ", "))
+            parts.append("fingers on yer keys at " + otherBursts.map { Clock.span($0.start, $0.end) }.joined(separator: ", "))
         }
 
         if !otherFailures.isEmpty {
             let n = otherFailures.count
-            parts.append("\(n) wrong password\(n == 1 ? "" : "s") (\(otherFailures.map(Clock.time).joined(separator: ", ")))")
+            parts.append("\(n) wrong password\(n == 1 ? "" : "s") tried (\(otherFailures.map(Clock.time).joined(separator: ", ")))")
         }
 
-        return "While locked \(Clock.span(lockedAt, unlockedAt)): " + parts.joined(separator: "; ")
+        return "\(Pirate.cry(for: unlockedAt))! While ye were away \(away): " + parts.joined(separator: "; ")
     }
 
     // The unlock line with its numbers, then one row per input burst and wrong password, in time order.
@@ -283,12 +285,36 @@ enum Report {
         String(s.reversed().drop { $0 == " " }.reversed())
     }
 
+    // The banner comes from osascript; the sound is our own (a ship's bell and an "Arrr!"), played with afplay.
     static func notify(_ text: String) {
-        guard let script = Bundle.main.url(forResource: "notify", withExtension: "applescript") else { return }
+        if let script = Bundle.main.url(forResource: "notify", withExtension: "applescript") {
+            run("/usr/bin/osascript", [script.path, "🏴‍☠️ Lock Guard", text])
+        }
 
+        if let sound = Bundle.main.url(forResource: "arrr", withExtension: "wav") {
+            run("/usr/bin/afplay", [sound.path])
+        }
+    }
+
+    private static func run(_ tool: String, _ arguments: [String]) {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = [script.path, "Lock Guard", text]
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
         try? process.run()
+    }
+}
+
+enum Pirate {
+    static let cries = [
+        "Arrr, a scallywag laid hands on yer Mac",
+        "Blimey, someone's been rummagin' in yer cabin",
+        "Avast, landlubber fingers on yer keyboard",
+        "Shiver me timbers, yer Mac had a visitor",
+        "Yo ho no, a stowaway tried yer hatch",
+    ]
+
+    // Picked from the unlock time, so the same report always reads the same.
+    static func cry(for date: Date) -> String {
+        cries[Int(date.timeIntervalSince1970) % cries.count]
     }
 }

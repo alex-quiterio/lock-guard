@@ -67,6 +67,20 @@ enum LogWindow {
         let original = theme.value
         var shots: [(String, Page, Theme)] = [("insights-dark", .insights, .dark), ("insights-light", .insights, .light)]
         if let day = store.days.first(where: { $0.alerts > 0 }) ?? store.days.first { shots.append(("day-dark", .day(day.id), .dark)) }
+        for (name, state) in [("menu-on", MenuIcon.State.on), ("menu-off", .off), ("menu-alert", .alert)] {
+            let image = MenuIcon.image(state)
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 144, pixelsHigh: 144, bitsPerSample: 8, samplesPerPixel: 4,
+                                       hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            if let rep {
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+                NSColor.white.setFill()
+                NSRect(x: 0, y: 0, width: 144, height: 144).fill()
+                image.draw(in: NSRect(x: 0, y: 0, width: 144, height: 144))
+                NSGraphicsContext.restoreGraphicsState()
+                try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png"))
+            }
+        }
         func next(_ i: Int) {
             guard i < shots.count else { return setTheme(original) }
 
@@ -139,6 +153,7 @@ private struct LogView: View {
                 }
             }
             .listStyle(.sidebar)
+            .safeAreaInset(edge: .top) { SidebarHeader() }
             .navigationSplitViewColumnWidth(min: 210, ideal: 240)
         } detail: {
             Group {
@@ -407,7 +422,7 @@ private struct InsightsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(alignment: .bottom) {
-                    PageTitle(eyebrow: "Lock Guard", title: "Insights")
+                    PageTitle(eyebrow: "Lock Guard", title: "Insights", showsLogo: true)
                     Spacer()
                     PillPicker(selection: $range.value, options: [(7, "7 days"), (30, "30 days"), (0, "All")])
                 }
@@ -653,14 +668,47 @@ private extension View {
 private struct PageTitle: View {
     let eyebrow: String
     let title: String
+    var showsLogo = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(eyebrow.uppercased())
-                .font(.caption.weight(.semibold)).tracking(1.2)
-                .foregroundStyle(Color.guardTeal)
-            Text(title).font(.system(size: 30, weight: .bold, design: .rounded))
+        HStack(spacing: 14) {
+            if showsLogo { AppLogo(size: 58) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(eyebrow.uppercased())
+                    .font(.caption.weight(.semibold)).tracking(1.2)
+                    .foregroundStyle(Color.guardTeal)
+                Text(title).font(.system(size: 30, weight: .bold, design: .rounded))
+            }
         }
+    }
+}
+
+// The app icon (the Jolly Roger), as the bundle carries it.
+private struct AppLogo: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image(nsImage: NSApp.applicationIconImage)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size, height: size)
+            .accessibilityLabel("Lock Guard")
+    }
+}
+
+private struct SidebarHeader: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            AppLogo(size: 34)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Lock Guard").font(.system(.headline, design: .rounded))
+                Text("Keeps watch while ye're away").font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
     }
 }
 

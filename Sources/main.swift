@@ -57,10 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func refreshIcon() {
-        let name = hasAlert ? "exclamationmark.shield.fill" : isEnabled ? "lock.shield.fill" : "shield.slash"
-        let image = NSImage(systemSymbolName: name, accessibilityDescription: "Lock Guard")
-        image?.isTemplate = true
-        statusItem.button?.image = image
+        statusItem.button?.image = MenuIcon.image(hasAlert ? .alert : isEnabled ? .on : .off)
         statusItem.button?.appearsDisabled = !isEnabled && !hasAlert
     }
 
@@ -125,7 +122,7 @@ if args.count > 1 && args[1] == "check" {
     print("idle for \(String(format: "%.1f", HID.idleSeconds() ?? -1))s")
     let failures = Passwords.failures(from: Date().addingTimeInterval(-minutes * 60), to: Date())
     print("wrong passwords in the last \(Int(minutes)) min: \(failures.count)", failures.map(Clock.time))
-    if args.contains("--notify") { Report.notify("Test: this is how a report looks.") }
+    if args.contains("--notify") { Report.notify("Ahoy! This be how a report looks, matey.") }
 
     exit(0)
 }

@@ -2,22 +2,25 @@
 
 Tells you if someone touched your Mac while the screen was locked.
 
-It only watches while the screen is locked. When you unlock, if someone else touched it, you get a notification like:
+It only watches while the screen is locked. When you unlock, if someone else touched it, a ship's bell rings, a gruff voice growls "Arrr! Scallywag aboard!", and you get a notification like:
 
-> While locked 14:02:10–14:40:31: input at 14:15:02–14:15:20; 2 wrong passwords (14:15:08, 14:15:14)
+> 🏴‍☠️ **Lock Guard**
+> Arrr, a scallywag laid hands on yer Mac! While ye were away 14:02:10–14:40:31: fingers on yer keys at 14:15:02–14:15:20; 2 wrong passwords tried (14:15:08, 14:15:14)
+
+The log and the log window stay plain.
 
 ## Use
 
-A shield in the menu bar. Click it:
+A Jolly Roger flag in the menu bar. Click it:
 
-- **Guard while locked**: the on/off toggle. Filled shield = on, slashed shield = off.
+- **Guard while locked**: the on/off toggle. Solid flag = on, outlined flag = off.
 - The last report, and **Show log…**: a window with every lock (also the quiet ones).
   - **Insights**: unlocks per day, your typical break, alerts, wrong passwords and the longest lock, with charts of unlocks per day, the hours you step away and how long you're away. Pick 7 days, 30 days or all.
   - **Days**: each day's numbers and its events, newest first. Tick "Only warnings and alerts" to hide the quiet ones.
   - Dark, Light or System in the toolbar (dark by default).
 - **Open at login**: start the app when you log in.
-- The shield starts just left of the battery. Cmd-drag it to move it; it remembers where.
-- A shield with **!** means something happened while it was locked. It clears when you open the menu.
+- The flag starts just left of the battery. Cmd-drag it to move it; it remembers where.
+- A **red** flag means something happened while it was locked. It clears when you open the menu.
 
 ```sh
 ./guard install     # build, copy to ~/Applications, and open
@@ -44,9 +47,11 @@ A lock with nothing else to report is written to the log only, with no notificat
 
 - `Sources/Guard.swift`: the guard. It listens for the `com.apple.screenIsLocked` and `com.apple.screenIsUnlocked` notifications.
 - `Sources/LogWindow.swift` and `Sources/LogModel.swift`: the log window (SwiftUI and Swift Charts). It reads the log file back and reloads on every write. View state uses `ObservableObject` rather than `@State`, whose macro plugin ships only with Xcode, so `swiftc` from the command line tools builds it. `"Lock Guard" --snapshot <dir>` saves PNGs of the window, for checking the layout.
+- `Sources/MenuIcon.swift`: the menu bar flag, drawn in code.
 - `Sources/main.swift`: the menu bar app (AppKit, no Xcode project). "Open at login" writes `~/Library/LaunchAgents/com.alex-quiterio.lock-guard.login.plist`.
 - `Resources/notify.applescript`: shows the notification.
-- `Resources/AppIcon.icns`: the app icon, drawn by `Resources/make-icon.swift` (`swift Resources/make-icon.swift /tmp/AppIcon.iconset && iconutil -c icns /tmp/AppIcon.iconset -o Resources/AppIcon.icns`).
+- `Resources/arrr.wav`: the alert sound, made by `Resources/make-sound.swift` (`swift Resources/make-sound.swift Resources/arrr.wav`): two synthesized ship's-bell strikes, then macOS's "Ralph" voice.
+- `Resources/AppIcon.icns`: the app icon (a Jolly Roger with a skull over crossed keys), drawn by `Resources/make-icon.swift` (`swift Resources/make-icon.swift /tmp/AppIcon.iconset && iconutil -c icns /tmp/AppIcon.iconset -o Resources/AppIcon.icns`).
 - `guard`: builds `build/Lock Guard.app` with `swiftc` and installs it.
 - Reports go to `~/Library/Logs/lock-guard.log`, newest first. Each day has a heading and a summary line; each event is one row with its time, level and `key=value` fields:
 
