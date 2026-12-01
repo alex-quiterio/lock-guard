@@ -30,6 +30,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lockGuard.start()
         Report.write(.info, "app.start", [("guard", isEnabled ? "on" : "off")])
         refreshIcon()
+        if CommandLine.arguments.contains("--show-log") { LogWindow.show() }
+        if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+            LogWindow.snapshot(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+        }
     }
 
     // A new icon lands furthest left, which a full menu bar hides behind the notch. Start next to the battery
@@ -94,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showLog() {
         if !FileManager.default.fileExists(atPath: logFile.path) { Report.write(.info, "log.created") }
 
-        NSWorkspace.shared.open(logFile)
+        LogWindow.show()
     }
 
     // A plain launchd plist that runs `open` on this app at login; removing it turns that off.

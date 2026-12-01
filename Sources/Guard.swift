@@ -216,6 +216,7 @@ enum Level: String {
 // The log reads newest first. Each day has a heading and a summary line of that day's numbers,
 // recomputed on every write; under it, one row per event: time, level, event, then key=value fields.
 enum Report {
+    static let didWrite = Notification.Name("LockGuardLogDidWrite")
     private static let width = 76
     private static let summaryPrefix = "   summary  "
 
@@ -244,6 +245,7 @@ enum Report {
         let tail = rest.joined(separator: "\n").trimmingCharacters(in: .newlines)
         let out = [heading, daySummary(lines), ""] + lines + (tail.isEmpty ? [] : ["", tail])
         try? Data((out.joined(separator: "\n") + "\n").utf8).write(to: logFile, options: .atomic)
+        NotificationCenter.default.post(name: didWrite, object: nil)
     }
 
     private static func row(_ time: String, _ level: String, _ event: String, _ fields: [(String, String)]) -> String {
