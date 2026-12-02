@@ -58,11 +58,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     private func report(_ summary: Summary) {
         lastReport = summary
-        guard summary.isSuspicious else { return }
+        if summary.isSuspicious {
+            hasAlert = true
+            refreshIcon()
+        }
 
-        hasAlert = true
-        refreshIcon()
-        Report.notify(title: summary.alertTitle, body: summary.alertBody)
+        Report.notify(title: summary.noticeTitle, body: summary.noticeBody, loud: summary.isSuspicious)
     }
 
     private func refreshIcon() {
@@ -135,7 +136,11 @@ if args.count > 1 && args[1] == "check" {
     if args.contains("--notify") {
         // Waits for the permission answer (asked once) and for the banner to be handed to macOS.
         let done = DispatchSemaphore(value: 0)
-        Report.askToNotify { _ in
+        Report.askToNotify { granted in
+            UNUserNotificationCenter.current().getNotificationSettings { s in
+                print("notifications: allowed=\(granted) status=\(s.authorizationStatus.rawValue) banners=\(s.alertSetting.rawValue)",
+                      "(status 2 = authorized, banners 2 = enabled)")
+            }
             // A made-up 30-minute lock with someone typing 10 minutes in, sent exactly as a real alert is.
             let now = Date()
             let sample = Summary(lockedAt: now.addingTimeInterval(-1800), unlockedAt: now,

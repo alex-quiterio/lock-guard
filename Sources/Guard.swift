@@ -111,6 +111,14 @@ struct Summary {
 
     var alertTitle: String { "\(Pirate.cry(for: unlockedAt))!" }
 
+    // Every unlock gets a notification: the pirate alert when someone touched it, otherwise a quiet all-clear.
+    var noticeTitle: String { isSuspicious ? alertTitle : "No activity, all calm" }
+    var noticeBody: String {
+        if isSuspicious { return alertBody }
+        let owner = failures.isEmpty ? "" : " (\(failures.count) wrong password\(failures.count == 1 ? "" : "s") by ye)"
+        return "Nobody touched yer Mac while ye were away \(Clock.span(lockedAt, unlockedAt))\(owner)"
+    }
+
     var alertBody: String {
         var parts: [String] = []
         if !otherBursts.isEmpty {
@@ -295,11 +303,14 @@ enum Report {
 
     // Posted by the app itself, so the banner carries the Jolly Roger icon and plays arrr.wav (a ship's bell and an
     // "Arrr!"). If notifications aren't allowed, falls back to osascript (shown as Script Editor) and afplay.
-    static func notify(title: String, body: String, done: (() -> Void)? = nil) {
+    // `loud` plays arrr.wav; a quiet notice comes without sound. Each outcome is logged, so a missing banner
+    // shows up in the log with the reason.
+    static func notify(title: String, body: String, loud: Bool = true, done: (() -> Void)? = nil) {
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
-                notifyWithScript(title: title, body: body)
+                logNotify(.warn, "notify.fallback", [("reason", "not-allowed"), ("status", "\(settings.authorizationStatus.rawValue)")])
+                notifyWithScript(title: title, body: body, loud: loud)
                 done?()
                 return
             }
@@ -307,20 +318,29 @@ enum Report {
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
-            content.sound = UNNotificationSound(named: UNNotificationSoundName("arrr.wav"))
+            if loud { content.sound = UNNotificationSound(named: UNNotificationSoundName("arrr.wav")) }
             center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { error in
-                if error != nil { notifyWithScript(title: title, body: body) }
+                if let error {
+                    logNotify(.warn, "notify.fallback", [("reason", "error"), ("error", error.localizedDescription)])
+                    notifyWithScript(title: title, body: body, loud: loud)
+                } else if settings.alertSetting != .enabled {
+                    logNotify(.warn, "notify.hidden", [("reason", "banners-off-in-settings")])
+                }
                 done?()
             }
         }
     }
 
-    private static func notifyWithScript(title: String, body: String) {
+    private static func logNotify(_ level: Level, _ event: String, _ fields: [(String, String)]) {
+        DispatchQueue.main.async { write(level, event, fields) }
+    }
+
+    private static func notifyWithScript(title: String, body: String, loud: Bool) {
         if let script = Bundle.main.url(forResource: "notify", withExtension: "applescript") {
             run("/usr/bin/osascript", [script.path, "🏴‍☠️ " + title, body])
         }
 
-        if let sound = Bundle.main.url(forResource: "arrr", withExtension: "wav") {
+        if loud, let sound = Bundle.main.url(forResource: "arrr", withExtension: "wav") {
             run("/usr/bin/afplay", [sound.path])
         }
     }

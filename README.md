@@ -41,7 +41,7 @@ Needs the Xcode command line tools (`swiftc`). On first launch macOS asks whethe
 - Input in the first 5 seconds after the lock (you walking away).
 - Input and wrong passwords in the last 30 seconds before the unlock: that is probably you. They still show in `./guard log`, marked `owner`.
 
-A lock with nothing else to report is written to the log only, with no notification.
+A lock with nothing else to report still gets a quiet notification ("No activity, all calm", no sound). If a banner can't be shown, the log says why (`notify.fallback` or `notify.hidden`).
 
 ## How it works
 
