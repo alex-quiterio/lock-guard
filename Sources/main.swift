@@ -125,14 +125,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
 }
 
-// `Lock Guard check [minutes] [--notify]` reads the idle counter and the recent wrong passwords, then exits.
+// `Lock Guard check [minutes] [--notify] [--devices [seconds]]` reads the idle counter, the recent wrong passwords
+// and failed Touch ID, then exits. `--devices` watches the ports for a while and prints what gets plugged in.
 // `--notify` also sends a sample alert, built from a made-up report the same way a real one is.
 let args = CommandLine.arguments
 if args.count > 1 && args[1] == "check" {
     let minutes = Double(args.count > 2 ? args[2] : "10") ?? 10
     print("idle for \(String(format: "%.1f", HID.idleSeconds() ?? -1))s")
-    let failures = Passwords.failures(from: Date().addingTimeInterval(-minutes * 60), to: Date())
-    print("wrong passwords in the last \(Int(minutes)) min: \(failures.count)", failures.map(Clock.time))
+    let attempts = Passwords.attempts(from: Date().addingTimeInterval(-minutes * 60), to: Date())
+    print("wrong passwords in the last \(Int(minutes)) min: \(attempts.passwords.count)", attempts.passwords.map(Clock.time))
+    print("failed Touch ID in the last \(Int(minutes)) min: \(attempts.touchID.count)", attempts.touchID.map(Clock.time))
+    if let i = args.firstIndex(of: "--devices") {
+        // Prints each device plugged in during the next N seconds, grouped the way a locked report groups them.
+        let seconds = Double(i + 1 < args.count ? args[i + 1] : "30") ?? 30
+        print("plug something in within \(Int(seconds))s…")
+        var plugged: [(at: Date, name: String)] = []
+        let devices = Devices()
+        devices.start { name in
+            print("  \(Clock.time(Date()))  \(name)")
+            plugged = Devices.merge(name, at: Date(), into: plugged)
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+        devices.stop()
+        print("devices plugged in: \(plugged.count)", plugged.map { "\(Clock.time($0.at)) \($0.name)" })
+    }
     if args.contains("--notify") {
         // Waits for the permission answer (asked once) and for the banner to be handed to macOS.
         let done = DispatchSemaphore(value: 0)
@@ -145,7 +161,9 @@ if args.count > 1 && args[1] == "check" {
             let now = Date()
             let sample = Summary(lockedAt: now.addingTimeInterval(-1800), unlockedAt: now,
                                  inputs: [now.addingTimeInterval(-1200), now.addingTimeInterval(-1195)],
-                                 failures: [now.addingTimeInterval(-1190), now.addingTimeInterval(-1185)])
+                                 failures: [now.addingTimeInterval(-1190), now.addingTimeInterval(-1185)],
+                                 touchIDFailures: [now.addingTimeInterval(-1210)],
+                                 devices: [(now.addingTimeInterval(-1180), "SanDisk Ultra")])
             Report.notify(title: sample.alertTitle, body: sample.alertBody) { done.signal() }
         }
         _ = done.wait(timeout: .now() + 60)

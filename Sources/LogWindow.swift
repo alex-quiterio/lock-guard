@@ -377,15 +377,21 @@ private struct UnlockCard: View {
             HStack(spacing: 6) {
                 Chip(symbol: "keyboard", text: "\(event.inputs) input burst\(event.inputs == 1 ? "" : "s")")
                 Chip(symbol: "key", text: "\(event.badPasswords) wrong password\(event.badPasswords == 1 ? "" : "s")")
+                if event.touchIDFailures > 0 {
+                    Chip(symbol: "touchid", text: "\(event.touchIDFailures) failed Touch ID")
+                }
+                if event.devices > 0 {
+                    Chip(symbol: "cable.connector", text: "\(event.devices) device\(event.devices == 1 ? "" : "s") plugged in")
+                }
             }
             if !event.details.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(event.details, id: \.self) { detail in
                         HStack(spacing: 8) {
-                            Image(systemName: detail.what == "input" ? "keyboard" : "xmark.circle")
+                            Image(systemName: Self.symbol(detail.what))
                                 .frame(width: 16)
                                 .foregroundStyle(detail.isOwner ? Color.secondary : Color.red)
-                            Text(detail.what == "input" ? "Input" : "Wrong password")
+                            Text(Self.label(detail))
                             Text(detail.when).font(.system(.callout, design: .rounded)).monospacedDigit()
                                 .foregroundStyle(.secondary)
                             Spacer(minLength: 0)
@@ -408,6 +414,24 @@ private struct UnlockCard: View {
     }
 
     private var tint: Color { event.isAlert ? .red : .orange }
+
+    private static func symbol(_ what: String) -> String {
+        switch what {
+        case "input": "keyboard"
+        case "touch-id": "touchid"
+        case "device": "cable.connector"
+        default: "xmark.circle"
+        }
+    }
+
+    private static func label(_ detail: LogDetail) -> String {
+        switch detail.what {
+        case "input": "Input"
+        case "touch-id": "Failed Touch ID"
+        case "device": detail.name.isEmpty ? "Device plugged in" : "Plugged in: \(detail.name)"
+        default: "Wrong password"
+        }
+    }
 }
 
 // MARK: - Insights

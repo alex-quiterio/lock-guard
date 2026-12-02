@@ -2,9 +2,10 @@
 import Foundation
 
 struct LogDetail: Hashable {
-    let what: String   // "input" or "bad-pw"
+    let what: String   // "input", "bad-pw", "touch-id" or "device"
     let when: String
     let note: String   // "owner" or "unknown"
+    let name: String   // a device's name, else empty
 
     var isOwner: Bool { note == "owner" }
 }
@@ -25,6 +26,8 @@ struct LogEvent: Identifiable {
     var lockedSeconds: TimeInterval { Clock.seconds(field("locked") ?? "") }
     var inputs: Int { Int(field("inputs") ?? "") ?? 0 }
     var badPasswords: Int { Int(field("bad-pw") ?? "") ?? 0 }
+    var touchIDFailures: Int { Int(field("touch-id") ?? "") ?? 0 }
+    var devices: Int { Int(field("devices") ?? "") ?? 0 }
     var unknownInputs: Int { details.filter { $0.what == "input" && !$0.isOwner }.count }
     var unknownBadPasswords: Int { details.filter { $0.what == "bad-pw" && !$0.isOwner }.count }
 }
@@ -64,7 +67,8 @@ enum LogParser {
                 dayID = tokens[1]
                 dayDate = date
             } else if let first = tokens.first, first == "├" || first == "└", tokens.count >= 3, let last = events.last {
-                let detail = LogDetail(what: tokens[1], when: tokens[2], note: tokens.count > 3 ? tokens[3] : "")
+                let detail = LogDetail(what: tokens[1], when: tokens[2], note: tokens.count > 3 ? tokens[3] : "",
+                                       name: tokens.dropFirst(4).joined(separator: " "))
                 events[events.count - 1] = LogEvent(id: last.id, date: last.date, time: last.time, level: last.level,
                                                     kind: last.kind, fields: last.fields, details: last.details + [detail])
             } else if tokens.count >= 3, isTime(tokens[0]), let dayDate, let dayID {
