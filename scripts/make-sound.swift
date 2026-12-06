@@ -1,5 +1,5 @@
 // Makes the alert sound: two strikes of a ship's bell, then a gruff "Arrr! Scallywag aboard!".
-// Run: swift Resources/make-sound.swift Resources/arrr.wav
+// Run: swift scripts/make-sound.swift Support/arrr.wav
 // The bell is synthesized; the voice is macOS's built-in "Ralph", via `say`.
 import Foundation
 

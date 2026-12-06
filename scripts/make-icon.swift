@@ -1,4 +1,4 @@
-// Draws the app icon into an .iconset folder. Run: swift Resources/make-icon.swift <out.iconset>
+// Draws the app icon into an .iconset folder. Run: swift scripts/make-icon.swift <out.iconset>
 // A Jolly Roger on a deep-sea teal tile: a black flag with a skull over two crossed keys.
 import AppKit
 
