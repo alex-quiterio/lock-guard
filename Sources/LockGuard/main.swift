@@ -3,6 +3,7 @@ import AppKit
 import UserNotifications
 
 let enabledKey = "enabled"
+let notificationsKey = "notifications"
 let statusItemName = "lock-guard"
 let loginAgentLabel = "com.alex-quiterio.lock-guard.login"
 let loginAgentPlist = FileManager.default.homeDirectoryForCurrentUser
@@ -19,9 +20,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
     }
 
+    // Off: reports are still logged and the flag still turns red, but no banner and no sound.
+    private var notificationsOn: Bool {
+        get { UserDefaults.standard.object(forKey: notificationsKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: notificationsKey) }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
-        Report.askToNotify()
+        if notificationsOn { Report.askToNotify() }
         placeNextToBattery()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.autosaveName = statusItemName
@@ -63,6 +70,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             refreshIcon()
         }
 
+        guard notificationsOn else {
+            Report.write(.info, "notify.skipped", [("reason", "notifications-off")])
+            return
+        }
+
         Report.notify(title: summary.noticeTitle, body: summary.noticeBody, loud: summary.isSuspicious)
     }
 
@@ -76,6 +88,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         let toggle = NSMenuItem(title: "Guard while locked", action: #selector(toggleEnabled), keyEquivalent: "")
         toggle.state = isEnabled ? .on : .off
         menu.addItem(toggle)
+        let notifications = NSMenuItem(title: "Notifications", action: #selector(toggleNotifications), keyEquivalent: "")
+        notifications.state = notificationsOn ? .on : .off
+        menu.addItem(notifications)
         menu.addItem(.separator())
         let last = NSMenuItem(title: lastReport?.headline ?? "No report since the app started", action: nil, keyEquivalent: "")
         last.isEnabled = false
@@ -100,6 +115,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         isEnabled.toggle()
         Report.write(.info, "guard", [("state", isEnabled ? "on" : "off")])
         refreshIcon()
+    }
+
+    @objc private func toggleNotifications() {
+        notificationsOn.toggle()
+        Report.write(.info, "notifications", [("state", notificationsOn ? "on" : "off")])
+        if notificationsOn { Report.askToNotify() }
     }
 
     @objc private func showLog() {

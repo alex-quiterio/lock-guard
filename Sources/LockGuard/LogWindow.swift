@@ -349,6 +349,8 @@ private struct TimelineRow: View {
         case "unlock": event.isAlert ? "exclamationmark.shield.fill" : "lock.open.fill"
         case "app.start": "shield.fill"
         case "guard": "power"
+        case "notifications": "bell"
+        case "notify.skipped": "bell.slash"
         default: "doc.text"
         }
     }
@@ -358,6 +360,8 @@ private struct TimelineRow: View {
         case "lock": "Locked"
         case "app.start": "Lock Guard started · guard \(event.field("guard") ?? "on")"
         case "guard": "Guard turned \(event.field("state") ?? "on")"
+        case "notifications": "Notifications turned \(event.field("state") ?? "on")"
+        case "notify.skipped": "No banner: notifications are off"
         case "log.created": "Log created"
         default: event.kind
         }
