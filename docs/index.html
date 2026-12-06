@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lock Guard · Know if someone touched your Mac while it was locked</title>
+<meta name="description" content="Lock Guard is a tiny macOS menu bar app that tells you if someone typed, tried your password, used Touch ID or plugged something in while your screen was locked.">
+<link rel="icon" href="icon.png">
+<meta property="og:title" content="Lock Guard">
+<meta property="og:description" content="Know if someone touched your Mac while the screen was locked. Free and open source.">
+<meta property="og:image" content="icon.png">
+<style>
+  :root {
+    --bg: #0b1112;
+    --panel: rgba(255,255,255,.04);
+    --line: rgba(255,255,255,.10);
+    --text: #eef3f1;
+    --muted: #9fb0ad;
+    --teal: #23a08c;
+    --teal-deep: #0e4744;
+    --gold: #f2b53a;
+    --ivory: #f4ebd9;
+    --red: #ff5a52;
+    --orange: #ff9f2e;
+    --radius: 18px;
+    --font: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); font-family: var(--font);
+    line-height: 1.55; -webkit-font-smoothing: antialiased;
+    background-image:
+      radial-gradient(60rem 32rem at 10% -10%, rgba(35,160,140,.28), transparent 60%),
+      radial-gradient(40rem 24rem at 100% 0%, rgba(242,181,58,.10), transparent 60%);
+    background-repeat: no-repeat;
+  }
+  a { color: inherit; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
+  .brand img { width: 32px; height: 32px; }
+  nav .links a { color: var(--muted); text-decoration: none; margin-left: 22px; font-size: 15px; }
+  nav .links a:hover { color: var(--text); }
+
+  .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; padding: 48px 0 10px; }
+  .hero img.icon { width: 96px; height: 96px; filter: drop-shadow(0 16px 36px rgba(35,160,140,.45)); }
+  h1 { font-size: clamp(38px, 5.6vw, 60px); line-height: 1.05; margin: 14px 0 16px; letter-spacing: -.02em; }
+  h1 em { font-style: normal; color: var(--teal); }
+  .lede { font-size: clamp(17px, 2vw, 19px); color: var(--muted); margin: 0 0 28px; max-width: 520px; }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px;
+    font-weight: 650; font-size: 16px; text-decoration: none; border: 1px solid var(--line);
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn.primary { background: linear-gradient(135deg, #1b8c7b, var(--teal)); border-color: transparent; color: white; box-shadow: 0 10px 30px rgba(35,160,140,.4); }
+  .btn.ghost { background: var(--panel); }
+  .btn svg { width: 18px; height: 18px; }
+  .meta { color: var(--muted); font-size: 13.5px; margin-top: 14px; }
+
+  /* Demo: a lock screen that plays out an intrusion */
+  .demo {
+    position: relative; border-radius: 22px; overflow: hidden; aspect-ratio: 10 / 9;
+    border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.5);
+    background: radial-gradient(120% 90% at 30% 0%, #1d5a54 0%, #0d2b2a 45%, #071312 100%);
+  }
+  .lock { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding-top: 9%; transition: opacity .5s ease; }
+  .lock .clock { font-size: clamp(40px, 7vw, 64px); font-weight: 700; letter-spacing: -.02em; color: rgba(255,255,255,.92); line-height: 1; }
+  .lock .date { font-size: 14px; color: rgba(255,255,255,.65); margin-top: 6px; }
+  .lock .who { margin-top: auto; margin-bottom: 9%; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .avatar { width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(135deg, #5d6f6c, #34413f); display: grid; place-items: center; font-weight: 700; }
+  .pw { width: 150px; height: 26px; border-radius: 999px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.2); display: flex; align-items: center; padding: 0 10px; gap: 4px; font-size: 11px; color: rgba(255,255,255,.55); }
+  .pw.shake { animation: shake .4s; border-color: var(--red); }
+  @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+  .pw .dot { width: 6px; height: 6px; border-radius: 50%; background: white; }
+
+  .events { position: absolute; left: 50%; top: 31%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; width: 92%; }
+  .ev {
+    font-size: 12px; padding: 5px 10px; border-radius: 999px; background: rgba(0,0,0,.45); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,.12); opacity: 0; transform: translateY(-4px); transition: all .3s ease; white-space: nowrap;
+  }
+  .ev.show { opacity: 1; transform: none; }
+  .ev b { font-family: var(--mono); font-weight: 500; color: var(--muted); margin-right: 6px; }
+  .status { position: absolute; left: 12px; bottom: 12px; font-size: 12px; padding: 5px 10px; border-radius: 999px; background: rgba(35,160,140,.22); border: 1px solid rgba(35,160,140,.5); }
+
+  .desk { position: absolute; inset: 0; opacity: 0; transition: opacity .5s ease; background: linear-gradient(160deg, #18302e, #0c1716); }
+  .desk.show { opacity: 1; }
+  .menubar { height: 26px; background: rgba(255,255,255,.08); display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 0 12px; font-size: 12px; color: rgba(255,255,255,.8); }
+  .menubar svg { width: 15px; height: 15px; }
+  .banner {
+    position: absolute; right: 12px; top: 36px; width: min(92%, 380px); padding: 12px 14px; border-radius: 16px;
+    background: rgba(40,46,46,.78); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,.14);
+    box-shadow: 0 16px 40px rgba(0,0,0,.45); display: grid; grid-template-columns: 38px 1fr; gap: 10px;
+    transform: translateX(110%); transition: transform .5s cubic-bezier(.2,.9,.2,1);
+  }
+  .banner.show { transform: none; }
+  .banner img { width: 38px; height: 38px; }
+  .banner .t { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; }
+  .banner .t span { font-weight: 400; color: var(--muted); font-size: 12px; }
+  .banner p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.4; color: #dfe7e5; }
+  .replay {
+    position: absolute; bottom: 12px; right: 12px; all: unset; cursor: pointer;
+  }
+  .replay-btn {
+    position: absolute; bottom: 12px; right: 12px; font: inherit; font-size: 12px; color: var(--text); cursor: pointer;
+    background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; padding: 6px 12px;
+  }
+  .caption { color: var(--muted); font-size: 13.5px; text-align: center; margin-top: 12px; }
+
+  section { padding: 90px 0 0; }
+  h2 { font-size: clamp(28px, 4vw, 38px); letter-spacing: -.015em; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 30px; max-width: 660px; }
+
+  .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .card h3 { margin: 14px 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(135deg, var(--teal-deep), var(--teal)); box-shadow: 0 6px 18px rgba(35,160,140,.3); }
+  .ico svg { width: 21px; height: 21px; stroke: white; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Timeline of what's ignored */
+  .timeline { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px 24px 22px; }
+  .track { position: relative; height: 46px; border-radius: 12px; background: rgba(35,160,140,.16); border: 1px solid rgba(35,160,140,.35); }
+  .track .zone { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgba(255,255,255,.07) 0 6px, transparent 6px 12px); display: grid; place-items: center; font-size: 12px; color: var(--muted); }
+  .track .zone.a { left: 0; width: 12%; border-radius: 11px 0 0 11px; border-right: 1px dashed rgba(255,255,255,.25); }
+  .track .zone.b { right: 0; width: 22%; border-radius: 0 11px 11px 0; border-left: 1px dashed rgba(255,255,255,.25); }
+  .track .watch { position: absolute; left: 12%; right: 22%; top: 0; bottom: 0; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: #bfeee5; }
+  .ends { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 20px; font-size: 14.5px; color: var(--muted); }
+  .legend strong { color: var(--text); }
+
+  /* Log */
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+  .log {
+    font-family: var(--mono); font-size: 12px; line-height: 1.6; white-space: pre; overflow-x: auto;
+    background: #070c0c; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; color: #cfdad7;
+  }
+  .log .h { color: var(--muted); } .log .alert { color: var(--red); font-weight: 600; } .log .info { color: var(--teal); }
+  .log .o { color: #6f807d; }
+  .flags { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 4px; }
+  .flag { flex: 1 1 120px; text-align: center; padding: 16px 10px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); font-size: 14px; }
+  .flag svg { width: 34px; height: 34px; display: block; margin: 0 auto 8px; }
+  .flag small { display: block; color: var(--muted); font-size: 12.5px; }
+  ul.clean { margin: 0; padding-left: 20px; color: var(--muted); }
+  ul.clean li { margin: 6px 0; }
+  ul.clean strong { color: var(--text); }
+
+  .steps { counter-reset: step; display: grid; gap: 16px; }
+  .step { display: grid; grid-template-columns: 44px 1fr; gap: 16px; }
+  .step::before {
+    counter-increment: step; content: counter(step); width: 44px; height: 44px; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 700; background: linear-gradient(135deg, var(--teal-deep), var(--teal));
+  }
+  .step h3 { margin: 8px 0 4px; font-size: 17px; }
+  .step p { margin: 0; color: var(--muted); }
+  code, pre { font-family: var(--mono); font-size: 13px; background: rgba(255,255,255,.07); border: 1px solid var(--line); border-radius: 8px; }
+  code { padding: 1px 6px; }
+  pre { padding: 12px 14px; overflow-x: auto; margin: 10px 0 0; }
+
+  .privacy { display: flex; gap: 18px; align-items: center; margin-top: 36px; padding: 20px 22px; border-radius: var(--radius); background: rgba(242,181,58,.07); border: 1px solid rgba(242,181,58,.25); }
+  .privacy svg { flex: none; width: 30px; height: 30px; stroke: var(--gold); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .privacy p { margin: 0; color: var(--muted); }
+  .privacy strong { color: var(--text); }
+
+  footer { padding: 90px 0 50px; color: var(--muted); font-size: 14px; text-align: center; }
+
+  @media (max-width: 860px) {
+    .hero, .split { grid-template-columns: 1fr; }
+    .hero { gap: 34px; }
+  }
+  @media (max-width: 640px) {
+    nav .links a:not(:last-child) { display: none; }
+    .demo { aspect-ratio: 3 / 4; }
+    .ev { font-size: 11px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .ev, .banner, .lock, .desk, .btn { transition: none; } .pw.shake { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="#"><img src="icon.png" alt=""> Lock Guard</a>
+    <div class="links">
+      <a href="#watches">What it watches</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/alex-quiterio/lock-guard">GitHub</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div>
+      <img class="icon" src="icon.png" alt="Lock Guard icon: a Jolly Roger over crossed keys">
+      <h1>Did someone touch your Mac <em>while you were away?</em></h1>
+      <p class="lede">Lock Guard keeps watch while your screen is locked. When you come back, it tells you if anyone typed, guessed your password, tried their finger on Touch ID or plugged something in. A ship's bell rings and a gruff voice growls <em>"Arrr! Scallywag aboard!"</em></p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/alex-quiterio/lock-guard/releases/latest/download/Lock-Guard.zip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
+          Download for Mac
+        </a>
+        <a class="btn ghost" href="https://github.com/alex-quiterio/lock-guard">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+          Source on GitHub
+        </a>
+      </div>
+      <p class="meta">Free · macOS 14 Sonoma or later · Apple silicon &amp; Intel</p>
+    </div>
+
+    <div>
+      <div class="demo" id="demo" aria-label="Animated example: someone tries a locked Mac, then the owner unlocks it and sees a report">
+        <div class="lock" id="lock">
+          <div class="clock" id="clock">14:15</div>
+          <div class="date">Monday 30 November</div>
+          <div class="who">
+            <div class="avatar">A</div>
+            <div class="pw" id="pw">Enter Password</div>
+          </div>
+        </div>
+        <div class="status" id="status">🏴‍☠️ On watch</div>
+        <div class="events" id="events">
+          <div class="ev"><b>14:14:51</b>👆 a stranger's finger on Touch ID</div>
+          <div class="ev"><b>14:15:02</b>⌨️ fingers on yer keys</div>
+          <div class="ev"><b>14:15:08</b>🔑 wrong password</div>
+          <div class="ev"><b>14:15:14</b>🔑 wrong password</div>
+          <div class="ev"><b>14:16:02</b>🔌 SanDisk Ultra plugged in</div>
+        </div>
+        <div class="desk" id="desk">
+          <div class="menubar">
+            <svg viewBox="0 0 24 24" aria-label="Lock Guard menu bar flag, red"><path d="M5 21V3" stroke="#ff5a52" stroke-width="2" stroke-linecap="round"/><path d="M5 4c4-2 7 2 14 0v9c-7 2-10-2-14 0z" fill="#ff5a52"/></svg>
+            <span>🔋</span><span>Mon 14:40</span>
+          </div>
+          <div class="banner" id="banner">
+            <img src="icon.png" alt="">
+            <div>
+              <div class="t">Lock Guard <span>now</span></div>
+              <p>Arrr, a scallywag laid hands on yer Mac! While ye were away 14:02–14:40: fingers on yer keys; 2 wrong passwords tried; a stranger's finger on yer Touch ID 1 time; plugged into yer ports: SanDisk Ultra.</p>
+            </div>
+          </div>
+        </div>
+        <button class="replay-btn" id="replay" hidden>↻ Replay</button>
+      </div>
+      <p class="caption">An example. Lock Guard only listens; it never blocks anyone.</p>
+    </div>
+  </header>
+
+  <section id="watches">
+    <h2>What it watches</h2>
+    <p class="sub">Only while the screen is locked. The moment you unlock, it reads what happened and tells you.</p>
+    <div class="grid4">
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg></div>
+        <h3>Keys and trackpad</h3>
+        <p>Any key press or pointer movement, even at the lock screen. It checks every second while locked.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+        <h3>Wrong passwords</h3>
+        <p>Every incorrect password typed at the lock screen, with the time of each try.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M12 11v4M8.5 7.5A5 5 0 0 1 17 11v2M7 11v2a5 5 0 0 0 2 4M12 3a8 8 0 0 1 8 8v1M4 12v-1a8 8 0 0 1 3-6.2M10 11a2 2 0 0 1 4 0v3"/></svg></div>
+        <h3>Failed Touch ID</h3>
+        <p>A finger the sensor doesn't recognise. Counted apart from wrong passwords.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg></div>
+        <h3>Things plugged in</h3>
+        <p>New USB and Thunderbolt devices, by name. A dock or hub counts as one plug-in.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="ignores">
+    <h2>…and what it lets slide</h2>
+    <p class="sub">You walking away and you coming back shouldn't raise the alarm.</p>
+    <div class="timeline">
+      <div class="track">
+        <div class="zone a">5 s</div>
+        <div class="watch">On watch</div>
+        <div class="zone b">30 s</div>
+      </div>
+      <div class="ends"><span>🔒 You lock</span><span>🔓 You unlock</span></div>
+      <div class="legend">
+        <div><strong>First 5 seconds:</strong> that's you walking off. Input is ignored.</div>
+        <div><strong>Last 30 seconds:</strong> that's probably you, returning. It's logged as <code>owner</code>, not an alert.</div>
+        <div><strong>All calm?</strong> You still get a quiet "No activity, all calm" note, with no sound.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="log">
+    <h2>A captain's log</h2>
+    <p class="sub">Every lock is written down, the quiet ones too. Open it from the menu bar flag for daily numbers, charts of when you step away, and each event in order.</p>
+    <div class="split">
+      <div class="log" role="img" aria-label="Sample log entry"><span class="h">── 2026-11-30 Monday ────────────────────────────</span>
+<span class="h">   summary  unlocks=12  locked=19h02m  alerts=5</span>
+
+16:04:09  <span class="alert">ALERT</span>  unlock  locked=1h13m  verdict=TOUCHED
+                 ├ input      15:16:20  unknown
+                 ├ touch-id   15:16:24  unknown
+                 ├ device     15:17:02  unknown  SanDisk Ultra
+                 <span class="o">└ input      16:04:05  owner</span>
+14:51:00  <span class="info">INFO</span>   lock</div>
+      <div>
+        <div class="flags">
+          <div class="flag">
+            <svg viewBox="0 0 24 24"><path d="M5 21V3" stroke="#eef3f1" stroke-width="2" stroke-linecap="round"/><path d="M5 4c4-2 7 2 14 0v9c-7 2-10-2-14 0z" fill="#eef3f1"/></svg>
+            On watch<small>solid flag</small>
+          </div>
+          <div class="flag">
+            <svg viewBox="0 0 24 24"><path d="M5 21V3" stroke="#eef3f1" stroke-width="2" stroke-linecap="round"/><path d="M5 4c4-2 7 2 14 0v9c-7 2-10-2-14 0z" fill="none" stroke="#eef3f1" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            Off duty<small>outlined flag</small>
+          </div>
+          <div class="flag">
+            <svg viewBox="0 0 24 24"><path d="M5 21V3" stroke="#ff5a52" stroke-width="2" stroke-linecap="round"/><path d="M5 4c4-2 7 2 14 0v9c-7 2-10-2-14 0z" fill="#ff5a52"/></svg>
+            Boarded!<small>clears when you look</small>
+          </div>
+        </div>
+        <ul class="clean" style="margin-top:20px">
+          <li><strong>Insights:</strong> unlocks per day, your typical break, the longest lock, over 7 days, 30 days or all time.</li>
+          <li><strong>Days:</strong> each day's events, newest first, with a filter for warnings and alerts.</li>
+          <li><strong>Notifications</strong> on or off: keep watch silently, and the flag still turns red.</li>
+          <li><strong>Dark, Light or System</strong> look, dark by default.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Set sail in a minute</h2>
+    <p class="sub">Lock Guard isn't on the App Store, so macOS asks you to confirm it once.</p>
+    <div class="steps">
+      <div class="step"><div>
+        <h3>Download and move it to Applications</h3>
+        <p><a href="https://github.com/alex-quiterio/lock-guard/releases/latest/download/Lock-Guard.zip">Download Lock-Guard.zip</a>, open it, and drag <strong>Lock Guard</strong> into your Applications folder.</p>
+      </div></div>
+      <div class="step"><div>
+        <h3>Allow it to open</h3>
+        <p>Lock Guard isn't notarized by Apple, so the first launch is blocked. Open <strong>System Settings → Privacy &amp; Security</strong>, scroll down, and click <strong>Open Anyway</strong>. Or in Terminal:</p>
+        <pre>xattr -dr com.apple.quarantine "/Applications/Lock Guard.app"</pre>
+      </div></div>
+      <div class="step"><div>
+        <h3>Allow notifications</h3>
+        <p>When macOS asks, allow notifications so reports arrive as banners with the Jolly Roger. Rather keep watch silently? Untick <strong>Notifications</strong> in the menu.</p>
+      </div></div>
+      <div class="step"><div>
+        <h3>Hoist the flag</h3>
+        <p>Click the flag in the menu bar, make sure <strong>Guard while locked</strong> is on, and tick <strong>Open at login</strong>. Then lock your screen and walk away.</p>
+      </div></div>
+    </div>
+
+    <div class="privacy">
+      <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+      <p><strong>Nothing leaves your Mac.</strong> Lock Guard has no network code and no accounts. Reports go to a plain text file in <code>~/Library/Logs</code> and nowhere else.</p>
+    </div>
+  </section>
+
+  <section id="limits">
+    <h2>Fair warning</h2>
+    <ul class="clean">
+      <li>Someone who knows your password can unlock it. Lock Guard sees the input, but the burst right before their unlock looks like you.</li>
+      <li>With the lid closed the Mac sleeps, so nothing is watched until it wakes. Opening the lid counts as input.</li>
+      <li>It can't tell keyboard from trackpad, and it tells you afterwards. It doesn't stop anyone.</li>
+    </ul>
+  </section>
+
+  <footer>
+    Lock Guard · keeps watch while you're away ·
+    <a href="https://github.com/alex-quiterio/lock-guard">GitHub</a> ·
+    <a href="https://github.com/alex-quiterio/lock-guard/releases">All releases</a>
+  </footer>
+</div>
+
+<script>
+// Plays the example: a locked screen, someone fiddling, then the owner returns.
+const $ = id => document.getElementById(id);
+const evs = [...document.querySelectorAll('.ev')];
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let timers = [];
+const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+
+function reset() {
+  timers.forEach(clearTimeout); timers = [];
+  evs.forEach(e => e.classList.remove('show'));
+  $('desk').classList.remove('show'); $('banner').classList.remove('show');
+  $('lock').style.opacity = 1; $('status').style.opacity = 1;
+  $('pw').innerHTML = 'Enter Password'; $('clock').textContent = '14:14';
+  $('replay').hidden = true;
+}
+
+function typeDots(n) { $('pw').innerHTML = '<span class="dot"></span>'.repeat(n); }
+function wrong() { const p = $('pw'); p.classList.remove('shake'); void p.offsetWidth; p.classList.add('shake'); p.innerHTML = 'Enter Password'; }
+
+function play() {
+  reset();
+  if (reduced) { evs.forEach(e => e.classList.add('show')); $('desk').classList.add('show'); $('banner').classList.add('show'); $('lock').style.opacity = 0; return; }
+  at(900, () => evs[0].classList.add('show'));
+  at(1900, () => { evs[1].classList.add('show'); $('clock').textContent = '14:15'; });
+  [1, 2, 3, 4, 5, 6].forEach(i => at(2200 + i * 110, () => typeDots(i)));
+  at(3000, () => { wrong(); evs[2].classList.add('show'); });
+  [1, 2, 3, 4, 5].forEach(i => at(3500 + i * 110, () => typeDots(i)));
+  at(4200, () => { wrong(); evs[3].classList.add('show'); });
+  at(5200, () => { evs[4].classList.add('show'); $('clock').textContent = '14:16'; });
+  at(7200, () => { $('lock').style.opacity = 0; $('status').style.opacity = 0; evs.forEach(e => e.classList.remove('show')); $('desk').classList.add('show'); });
+  at(8000, () => $('banner').classList.add('show'));
+  at(9500, () => { $('replay').hidden = false; });
+}
+$('replay').addEventListener('click', play);
+new IntersectionObserver((entries, obs) => {
+  if (entries[0].isIntersecting) { play(); obs.disconnect(); }
+}).observe($('demo'));
+</script>
+</body>
+</html>
