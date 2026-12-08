@@ -4,6 +4,7 @@ import UserNotifications
 
 let enabledKey = "enabled"
 let notificationsKey = "notifications"
+let alertsOnlyKey = "alertsOnly"
 let statusItemName = "lock-guard"
 let loginAgentLabel = "com.alex-quiterio.lock-guard.login"
 let loginAgentPlist = FileManager.default.homeDirectoryForCurrentUser
@@ -24,6 +25,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private var notificationsOn: Bool {
         get { UserDefaults.standard.object(forKey: notificationsKey) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: notificationsKey) }
+    }
+
+    // On: a calm unlock gets no banner; only the pirate alert is posted.
+    private var alertsOnly: Bool {
+        get { UserDefaults.standard.bool(forKey: alertsOnlyKey) }
+        set { UserDefaults.standard.set(newValue, forKey: alertsOnlyKey) }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -74,6 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             Report.write(.info, "notify.skipped", [("reason", "notifications-off")])
             return
         }
+        guard summary.isSuspicious || !alertsOnly else {
+            Report.write(.info, "notify.skipped", [("reason", "calm")])
+            return
+        }
 
         Report.notify(title: summary.noticeTitle, body: summary.noticeBody, loud: summary.isSuspicious)
     }
@@ -91,6 +102,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         let notifications = NSMenuItem(title: "Notifications", action: #selector(toggleNotifications), keyEquivalent: "")
         notifications.state = notificationsOn ? .on : .off
         menu.addItem(notifications)
+        let only = NSMenuItem(title: "Only when someone touched it", action: notificationsOn ? #selector(toggleAlertsOnly) : nil, keyEquivalent: "")
+        only.state = alertsOnly ? .on : .off
+        only.indentationLevel = 1
+        menu.addItem(only)
         menu.addItem(.separator())
         let last = NSMenuItem(title: lastReport?.headline ?? "No report since the app started", action: nil, keyEquivalent: "")
         last.isEnabled = false
@@ -121,6 +136,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         notificationsOn.toggle()
         Report.write(.info, "notifications", [("state", notificationsOn ? "on" : "off")])
         if notificationsOn { Report.askToNotify() }
+    }
+
+    @objc private func toggleAlertsOnly() {
+        alertsOnly.toggle()
+        Report.write(.info, "notifications", [("alerts-only", alertsOnly ? "on" : "off")])
     }
 
     @objc private func showLog() {

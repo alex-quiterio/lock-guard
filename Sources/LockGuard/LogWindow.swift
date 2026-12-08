@@ -360,8 +360,11 @@ private struct TimelineRow: View {
         case "lock": "Locked"
         case "app.start": "Lock Guard started · guard \(event.field("guard") ?? "on")"
         case "guard": "Guard turned \(event.field("state") ?? "on")"
-        case "notifications": "Notifications turned \(event.field("state") ?? "on")"
-        case "notify.skipped": "No banner: notifications are off"
+        case "notifications":
+            if let only = event.field("alerts-only") { "Notify only when someone touched it: \(only)" }
+            else { "Notifications turned \(event.field("state") ?? "on")" }
+        case "notify.skipped":
+            event.field("reason") == "calm" ? "No banner: nothing to report" : "No banner: notifications are off"
         case "log.created": "Log created"
         default: event.kind
         }

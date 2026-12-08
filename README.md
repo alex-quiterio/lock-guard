@@ -59,6 +59,7 @@ A Jolly Roger flag in the menu bar. Click it:
 
 - **Guard while locked**: the on/off toggle.
 - **Notifications**: banners and the "Arrr!" after each unlock (on by default). Turn it off to keep watch silently: reports still go to the log and the flag still turns red.
+- **Only when someone touched it**: skip the quiet "all calm" banner and notify only on an alert (off by default).
 - The last report, and **Show log…**: a window with every lock, the quiet ones too.
   - **Insights**: unlocks per day, your typical break, alerts, wrong passwords and the longest lock, with charts of unlocks per day, the hours you step away and how long you're away. Pick 7 days, 30 days or all.
   - **Days**: each day's numbers and its events, newest first. Tick "Only warnings and alerts" to hide the quiet ones.
@@ -104,7 +105,7 @@ Reports go to `~/Library/Logs/lock-guard.log`, newest first (`head -40 ~/Library
 14:51:00  INFO   lock
 ```
 
-Levels: `INFO`, `WARN` (only your own wrong passwords, Touch ID misses or devices), `ALERT` (someone else touched it). The summary counts only the unlocks of that day. If a banner isn't shown, the log says why: `notify.fallback`, `notify.hidden`, or `notify.skipped` when Notifications is off.
+Levels: `INFO`, `WARN` (only your own wrong passwords, Touch ID misses or devices), `ALERT` (someone else touched it). The summary counts only the unlocks of that day. If a banner isn't shown, the log says why: `notify.fallback`, `notify.hidden`, or `notify.skipped` when Notifications is off or the unlock was calm and only alerts are wanted.
 
 ## 🔒 Privacy
 
