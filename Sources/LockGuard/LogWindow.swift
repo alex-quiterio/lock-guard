@@ -397,14 +397,14 @@ private struct UnlockCard: View {
                         HStack(spacing: 8) {
                             Image(systemName: Self.symbol(detail.what))
                                 .frame(width: 16)
-                                .foregroundStyle(detail.isOwner ? Color.secondary : Color.red)
+                                .foregroundStyle(detail.isUnknown ? Color.red : Color.secondary)
                             Text(Self.label(detail))
                             Text(detail.when).font(.system(.callout, design: .rounded)).monospacedDigit()
                                 .foregroundStyle(.secondary)
                             Spacer(minLength: 0)
-                            Text(detail.isOwner ? "You, unlocking" : "Not you")
+                            Text(detail.isUnknown ? "Not you" : detail.note == "brief" ? "Brief bump" : "You, unlocking")
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(detail.isOwner ? Color.secondary : Color.red)
+                                .foregroundStyle(detail.isUnknown ? Color.red : Color.secondary)
                         }
                         .font(.callout)
                     }

@@ -4,10 +4,10 @@ import Foundation
 struct LogDetail: Hashable {
     let what: String   // "input", "bad-pw", "touch-id" or "device"
     let when: String
-    let note: String   // "owner" or "unknown"
+    let note: String   // "owner", "unknown" or, for input too short to alert on, "brief"
     let name: String   // a device's name, else empty
 
-    var isOwner: Bool { note == "owner" }
+    var isUnknown: Bool { note == "unknown" }
 }
 
 struct LogEvent: Identifiable {
@@ -28,8 +28,8 @@ struct LogEvent: Identifiable {
     var badPasswords: Int { Int(field("bad-pw") ?? "") ?? 0 }
     var touchIDFailures: Int { Int(field("touch-id") ?? "") ?? 0 }
     var devices: Int { Int(field("devices") ?? "") ?? 0 }
-    var unknownInputs: Int { details.filter { $0.what == "input" && !$0.isOwner }.count }
-    var unknownBadPasswords: Int { details.filter { $0.what == "bad-pw" && !$0.isOwner }.count }
+    var unknownInputs: Int { details.filter { $0.what == "input" && $0.isUnknown }.count }
+    var unknownBadPasswords: Int { details.filter { $0.what == "bad-pw" && $0.isUnknown }.count }
 }
 
 struct LogDay: Identifiable {

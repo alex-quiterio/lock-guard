@@ -201,7 +201,7 @@ if args.count > 1 && args[1] == "check" {
             // A made-up 30-minute lock with someone typing 10 minutes in, sent exactly as a real alert is.
             let now = Date()
             let sample = Summary(lockedAt: now.addingTimeInterval(-1800), unlockedAt: now,
-                                 inputs: [now.addingTimeInterval(-1200), now.addingTimeInterval(-1195)],
+                                 inputs: (0...5).map { now.addingTimeInterval(-1200 + Double($0)) },
                                  failures: [now.addingTimeInterval(-1190), now.addingTimeInterval(-1185)],
                                  touchIDFailures: [now.addingTimeInterval(-1210)],
                                  devices: [(now.addingTimeInterval(-1180), "SanDisk Ultra")])

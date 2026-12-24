@@ -299,7 +299,7 @@
 <span class="h">   summary  unlocks=12  locked=19h02m  alerts=5</span>
 
 16:04:09  <span class="alert">ALERT</span>  unlock  locked=1h13m  verdict=TOUCHED
-                 ├ input      15:16:20  unknown
+                 ├ input      15:16:20–15:16:26  unknown
                  ├ touch-id   15:16:24  unknown
                  ├ device     15:17:02  unknown  SanDisk Ultra
                  <span class="o">└ input      16:04:05  owner</span>
@@ -362,7 +362,8 @@
     <h2>Fair warning</h2>
     <ul class="clean">
       <li>Someone who knows your password can unlock it. Lock Guard sees the input, but the burst right before their unlock looks like you.</li>
-      <li>With the lid closed the Mac sleeps, so nothing is watched until it wakes. Opening the lid counts as input.</li>
+      <li>With the lid closed the Mac sleeps, so nothing is watched until it wakes. Opening the lid counts as input, but as a brief bump.</li>
+      <li>Someone who only taps a key or nudges the trackpad for a second or two is logged as <code>brief</code>, with no alert.</li>
       <li>It can't tell keyboard from trackpad, and it tells you afterwards. It doesn't stop anyone.</li>
     </ul>
   </section>

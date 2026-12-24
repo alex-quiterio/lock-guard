@@ -6,10 +6,18 @@ import UserNotifications
 
 let graceAfterLock: TimeInterval = 5      // ignore your own input right after locking
 let burstGap: TimeInterval = 10           // input closer than this is one burst
+let touchSeconds = 3                      // a burst active for fewer seconds is a bump (lid, brushed trackpad), not a touch
 let ownerWindow: TimeInterval = 30        // a burst ending this close to the unlock is probably you
 let deviceGap: TimeInterval = 3           // devices arriving closer than this are one plug-in (a dock, a hub)
 let logFile = FileManager.default.homeDirectoryForCurrentUser
     .appendingPathComponent("Library/Logs/lock-guard.log")
+
+// `active` counts the seconds with input in them, so two bumps 8 s apart are 2, not 8.
+struct Burst {
+    let start: Date
+    var end: Date
+    var active = 1
+}
 
 final class LockGuard {
     private var lockedAt: Date?
@@ -87,7 +95,7 @@ final class LockGuard {
 struct Summary {
     let lockedAt: Date
     let unlockedAt: Date
-    let bursts: [(start: Date, end: Date)]
+    let bursts: [Burst]
     let failures: [Date]
     let touchIDFailures: [Date]
     let devices: [(at: Date, name: String)]
@@ -99,12 +107,14 @@ struct Summary {
         self.failures = failures
         self.touchIDFailures = touchIDFailures
         self.devices = devices
-        var bursts: [(start: Date, end: Date)] = []
+        var bursts: [Burst] = []
         for at in inputs.sorted() {
             if let last = bursts.last, at.timeIntervalSince(last.end) <= burstGap {
+                // Two polls can see the same key press; only input at a new moment adds a second.
+                if at.timeIntervalSince(last.end) >= 0.5 { bursts[bursts.count - 1].active += 1 }
                 bursts[bursts.count - 1].end = at
             } else {
-                bursts.append((at, at))
+                bursts.append(Burst(start: at, end: at))
             }
         }
 
@@ -115,7 +125,14 @@ struct Summary {
         unlockedAt.timeIntervalSince(date) <= ownerWindow
     }
 
-    private var otherBursts: [(start: Date, end: Date)] { bursts.filter { !isOwner($0.end) } }
+    // Input while away is "unknown" once it lasts; a bump is "brief": logged, but no alert by itself.
+    // Anyone really trying to get in types for longer, or leaves a wrong password or a failed Touch ID.
+    private func note(_ burst: Burst) -> String {
+        isOwner(burst.end) ? "owner" : burst.active < touchSeconds ? "brief" : "unknown"
+    }
+
+    private var otherBursts: [Burst] { bursts.filter { note($0) == "unknown" } }
+    private var bumps: Int { bursts.filter { note($0) == "brief" }.count }
     private var otherFailures: [Date] { failures.filter { !isOwner($0) } }
     private var otherTouchID: [Date] { touchIDFailures.filter { !isOwner($0) } }
     private var otherDevices: [(at: Date, name: String)] { devices.filter { !isOwner($0.at) } }
@@ -132,13 +149,14 @@ struct Summary {
     var alertTitle: String { "\(Pirate.cry(for: unlockedAt))!" }
 
     // Every unlock gets a notification: the pirate alert when someone touched it, otherwise a quiet all-clear.
-    var noticeTitle: String { isSuspicious ? alertTitle : "No activity, all calm" }
+    var noticeTitle: String { isSuspicious ? alertTitle : bumps > 0 ? "All calm" : "No activity, all calm" }
     var noticeBody: String {
         if isSuspicious { return alertBody }
         let yours = [(failures.count, "wrong password"), (touchIDFailures.count, "missed Touch ID"), (devices.count, "device plugged in")]
             .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)\($0.0 == 1 ? "" : "s")" }
         let owner = yours.isEmpty ? "" : " (\(yours.joined(separator: ", ")), by ye)"
-        return "Nobody touched yer Mac while ye were away \(Clock.span(lockedAt, unlockedAt))\(owner)"
+        let bumped = bumps == 0 ? "" : ". Just \(bumps) brief bump\(bumps == 1 ? "" : "s"), logged"
+        return "Nobody meddled with yer Mac while ye were away \(Clock.span(lockedAt, unlockedAt))\(owner)\(bumped)"
     }
 
     var alertBody: String {
@@ -177,7 +195,7 @@ struct Summary {
 
     var details: [(what: String, when: String, note: String)] {
         let rows: [(at: Date, row: (what: String, when: String, note: String))] =
-            bursts.map { ($0.start, ("input", Clock.span($0.start, $0.end), isOwner($0.end) ? "owner" : "unknown")) }
+            bursts.map { ($0.start, ("input", Clock.span($0.start, $0.end), note($0))) }
             + failures.map { ($0, ("bad-pw", Clock.time($0), isOwner($0) ? "owner" : "unknown")) }
             + touchIDFailures.map { ($0, ("touch-id", Clock.time($0), isOwner($0) ? "owner" : "unknown")) }
             // The device name comes last on the row, after the owner note, since it may contain spaces.

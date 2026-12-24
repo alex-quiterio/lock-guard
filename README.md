@@ -45,6 +45,7 @@ Only the alerts talk like pirates. The log and the log window stay plain.
 
 - **The first 5 seconds** after the lock: that's you walking away.
 - **The last 30 seconds** before the unlock: that's probably you. Those events still show in the log, marked `owner`.
+- **Brief bumps**: input lasting under 3 seconds (a brushed trackpad, the lid opening or closing). It shows in the log, marked `brief`, but doesn't raise an alert by itself. Wrong passwords, failed Touch ID and new devices always do.
 - **A lock with nothing to report** still gets a quiet notification ("No activity, all calm", no sound).
 
 ## 🧭 Use
@@ -98,7 +99,7 @@ Reports go to `~/Library/Logs/lock-guard.log`, newest first (`head -40 ~/Library
    summary  unlocks=12  locked=19h02m  longest=16h27m  bad-pw=0  touch-id=1  devices=1  alerts=5
 
 16:04:09  ALERT  unlock       locked=1h13m  inputs=2  bad-pw=0  touch-id=1  devices=1  verdict=TOUCHED
-                 ├ input      15:16:20           unknown
+                 ├ input      15:16:20–15:16:26  unknown
                  ├ touch-id   15:16:24           unknown
                  ├ device     15:17:02           unknown  SanDisk Ultra
                  └ input      16:04:05           owner
@@ -114,7 +115,8 @@ Nothing leaves your Mac. Lock Guard has no network code and no accounts; everyth
 ## ⚠️ Limits
 
 - Someone who knows your password can unlock it. Lock Guard sees the input, but if they unlock it themselves, the burst before the unlock looks like you.
-- If the Mac sleeps (lid closed), nothing is polled until it wakes. Opening the lid counts as input.
+- If the Mac sleeps (lid closed), nothing is polled until it wakes. Opening the lid counts as input, but as a brief bump.
+- Someone who only taps a key or nudges the trackpad for a second or two is logged as `brief`, with no alert.
 - A dock plugged in more than 30 seconds before you unlock reads as someone else's device.
 - It tells you afterwards. It doesn't stop anyone.
 
